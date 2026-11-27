@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClearWinter: smog-season plans for families</title>
+<meta name="description" content="Live AQI for your street, a low-emission daily routine, indoor air fixes and an AI assistant for winter smog.">
+<meta name="theme-color" content="#2F5BE0">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;700&family=Sora:wght@500;600;700;800&family=Unbounded:wght@500;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body data-palette="clear" data-font="sora">
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="navwrap">
+  <nav class="glass nav" aria-label="Main">
+    <a href="#today" class="brand"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="14" cy="14" r="12"/><path d="M7 11c3-2 5 2 8 0s4-1 6 0M6 16c3-2 5 2 8 0s5-1 8 0"/></svg>ClearWinter</a>
+    <div class="navlinks">
+      <a href="#today">Today</a><a href="#plan">My plan</a><a href="#routines">Routines</a><a href="#indoor">Indoor air</a><a href="#ask">Assistant</a><a href="#impact">Impact</a>
+    </div>
+    <a href="#plan" class="navcta">Get my plan</a>
+  </nav>
+</header>
+
+<main id="main">
+<section id="today" class="hero">
+  <div class="wrap hero-in">
+    <div class="top">
+      <div>
+        <h1 class="title"><span class="w">Winter</span> <span class="w">smog,</span> <span class="w">planned</span> <span class="w">around</span> <span class="w">your</span> <span class="w">family</span></h1>
+        <p class="lede">ClearWinter reads your area's air and turns it into a plan: when the kids can play outside, how to do the school run with less exhaust, and what to fix at home tonight.</p>
+        <form id="loc-form" class="locform" novalidate>
+          <label for="city" class="sr">City or area</label>
+          <input id="city" name="city" type="text" autocomplete="address-level2" placeholder="City, e.g. Delhi" value="Delhi" maxlength="60" required>
+          <button type="submit" class="btn btn-dark">Check air</button>
+          <button type="button" id="geo" class="btn btn-ghost" aria-label="Use my location"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
+        </form>
+        <p id="loc-status" class="locstatus" role="status" aria-live="polite"></p>
+      </div>
+      <div class="glass panel slider">
+        <div class="row-between">
+          <label for="aqi-range" class="strong">What if the air were…</label>
+          <span id="range-read" class="muted-dk nowrap"></span>
+        </div>
+        <input id="aqi-range" type="range" min="0" max="500" step="1" value="342">
+        <div class="ticks" aria-hidden="true"><span>Good</span><span>Moderate</span><span>Poor</span><span>Very poor</span><span>Severe</span></div>
+        <div class="chips" id="presets">
+          <button type="button" class="chip" data-aqi="live">Back to live</button>
+          <button type="button" class="chip" data-aqi="96">After rain · 96</button>
+          <button type="button" class="chip" data-aqi="455">Diwali week · 455</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stagewrap">
+      <div class="stage" id="stage" aria-hidden="true">
+        <div class="sun" id="sun"></div>
+        <div class="city"><div class="plate" id="plate"></div></div>
+      </div>
+      <div class="cards">
+        <article class="glass panel" aria-labelledby="aqi-h">
+          <h2 id="aqi-h" class="sr">Air quality now</h2>
+          <div class="row-between small muted-dk"><span id="station">Loading…</span><span id="src-badge"></span></div>
+          <div class="aqirow">
+            <span id="aqi-num" class="num" role="img" aria-label="AQI loading"></span>
+            <span class="pill"><span id="cat-dot" class="dot"></span><span id="cat-name">…</span></span>
+          </div>
+          <div id="pm" class="small muted-dk"></div>
+          <p id="advice" class="advice"></p>
+        </article>
+        <article class="glass panel" aria-labelledby="fc-h">
+          <h2 id="fc-h" class="small muted-dk fw4">Tomorrow's cleanest stretch</h2>
+          <div id="best" class="best">…</div>
+          <div id="fc-bars" class="bars" role="img" aria-label="Estimated hourly AQI tomorrow"></div>
+          <div id="fc-lbls" class="bars lbls" aria-hidden="true"></div>
+          <p class="small muted-dk">Estimated from tomorrow's forecast and the usual winter day pattern.</p>
+        </article>
+      </div>
+    </div>
+  </div>
+  <svg class="waves" viewBox="0 0 1440 200" preserveAspectRatio="none" aria-hidden="true">
+    <path class="f-sec o45" d="M0,57.5C34,58.5 137,59.0 206,63.1C274,67.2 343,82.9 411,82.1C480,81.2 549,61.8 617,58.2C686,54.6 754,59.4 823,60.4C891,61.5 960,67.3 1029,64.5C1097,61.7 1166,44.3 1234,43.6C1303,42.9 1406,57.8 1440,60.6L1440,200L0,200Z"/>
+    <path class="f-sec o85" d="M0,111.8C34,113.2 137,124.9 206,120.2C274,115.6 343,88.1 411,83.9C480,79.7 549,94.8 617,94.8C686,94.7 754,79.3 823,83.7C891,88.1 960,115.9 1029,121.1C1097,126.3 1166,121.7 1234,115.1C1303,108.4 1406,86.8 1440,81.2L1440,200L0,200Z"/>
+    <path class="f-bg" d="M0,175.1C34,174.9 137,177.0 206,174.2C274,171.3 343,161.0 411,158.0C480,155.0 549,160.3 617,156.0C686,151.7 754,137.4 823,132.2C891,127.0 960,121.6 1029,124.8C1097,128.0 1166,151.1 1234,151.5C1303,151.9 1406,131.2 1440,127.1L1440,200L0,200Z"/>
+  </svg>
+</section>
+
+<div class="marqwrap" aria-label="Quick tips"><div class="marq" id="marq"></div></div>
+
+<section id="plan" class="band">
+  <div class="wrap g2 start">
+    <div>
+      <h2 class="h2">Tell ClearWinter about your family</h2>
+      <p class="sub">The plan uses today's reading for your city and these details. Saved only in this browser.</p>
+      <form id="family-form" class="form" novalidate>
+        <div class="grid2">
+          <div class="field"><label for="f-adults">Adults</label><input id="f-adults" name="adults" type="number" min="1" max="10" value="2" inputmode="numeric"></div>
+          <div class="field"><label for="f-elders">Elders (65+)</label><input id="f-elders" name="elders" type="number" min="0" max="6" value="0" inputmode="numeric"></div>
+          <div class="field"><label for="f-kids">Kids' ages</label><input id="f-kids" name="kids" type="text" value="9, 5" placeholder="e.g. 9, 5" inputmode="numeric" aria-describedby="kids-hint"><span id="kids-hint" class="hint">Separate with commas</span></div>
+          <div class="field"><label for="f-school">School run</label><input id="f-school" name="schoolRun" type="time" value="07:15"></div>
+          <div class="field"><label for="f-commute">Usual commute</label><select id="f-commute" name="commute"><option value="car">Car</option><option value="two-wheeler">Two-wheeler</option><option value="metro">Metro</option><option value="bus">Bus</option><option value="auto">Auto</option><option value="walk">Walk</option></select></div>
+          <div class="field checks">
+            <label class="check"><input id="f-purifier" name="hasPurifier" type="checkbox"> We have an air purifier</label>
+            <label class="check"><input id="f-sensitive" name="sensitive" type="checkbox"> Someone has asthma or sensitive lungs</label>
+          </div>
+        </div>
+        <div class="field"><label for="f-notes">Anything else</label><textarea id="f-notes" name="notes" rows="2" maxlength="280" placeholder="e.g. Riya has cricket practice at 4 pm on weekdays"></textarea></div>
+        <button type="submit" class="btn btn-pri" id="plan-btn"><span class="shim">Make today's plan</span></button>
+      </form>
+    </div>
+    <div class="card planout" id="plan-out" aria-live="polite">
+      <div class="row-between"><h3 class="h3">Today's verdict</h3><span id="plan-src" class="badge"></span></div>
+      <p id="plan-head" class="verdict">Your plan appears here.</p>
+      <div class="kv"><h4>Outdoors</h4><p id="plan-outdoor">Fill in your family and press Make today's plan.</p></div>
+      <div class="kv"><h4>Why the air is like this</h4><p id="plan-why">…</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="routines" class="band tint">
+  <div class="wrap g2 g2w start">
+    <div class="stick">
+      <h2 class="h2">A low-emission day, hour by hour</h2>
+      <p class="sub">Swaps that cut what your family puts into the air, and what it breathes in. Each is tagged so you know which it does.</p>
+      <div class="progress"><div class="ring" id="ring"><div class="ringin" id="ring-num">0/0</div></div><div><div class="strong" id="done-text">No swaps yet</div><div class="sub sm">Tick them off as the day goes.</div></div></div>
+      <div class="legend"><span><i class="dot dpri"></i>Cuts emissions</span><span><i class="dot dacc"></i>Cuts exposure</span></div>
+    </div>
+    <ul class="sched" id="sched"></ul>
+  </div>
+</section>
+
+<section id="indoor" class="band blobs">
+  <svg class="blob b1" viewBox="-260 -260 520 520" aria-hidden="true"><path class="f-sec" d="M162,0C161,59 173,138 138,173C103,208 5,224 -48,210C-101,195 -161,133 -178,86C-195,39 -173,-21 -152,-73C-130,-125 -101,-209 -52,-227C-2,-245 110,-221 146,-183C182,-146 164,-59 162,0Z"/></svg>
+  <svg class="blob b2" viewBox="-260 -260 520 520" aria-hidden="true"><path class="f-pri" d="M171,0C177,46 163,130 128,160C92,190 12,192 -41,181C-94,169 -165,137 -191,92C-216,46 -219,-53 -193,-93C-167,-133 -81,-144 -34,-148C14,-151 57,-138 91,-114C125,-89 164,-46 171,0Z"/></svg>
+  <div class="wrap rel">
+    <div class="top">
+      <h2 class="h2">Fix the air inside first</h2>
+      <p class="sub">On a smog day your family spends most hours indoors. These fixes are picked for your home, with a rough cost in rupees.</p>
+    </div>
+    <div class="g3" id="hacks"></div>
+  </div>
+</section>
+
+<section id="ask" class="band">
+  <div class="wrap g2">
+    <div>
+      <h2 class="h2">Ask the question you actually have</h2>
+      <p class="sub">The assistant sees your city's reading and your family's details. Every answer comes with a time, a place and a reason.</p>
+      <ul class="feats">
+        <li><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5z"/></svg></span><div><b>Readings for your area</b><span>From the nearest station, converted to India's AQI scale.</span></div></li>
+        <li><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span><div><b>Knows your family's week</b><span>The school run, the commute and who needs extra care.</span></div></li>
+        <li><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 8v.01M11 12h1v5h1"/></svg></span><div><b>Not a doctor</b><span>For breathing trouble it will tell you to call one.</span></div></li>
+      </ul>
+    </div>
+    <div class="chatwrap">
+      <svg class="blob b3" viewBox="-260 -260 520 520" aria-hidden="true"><path class="f-pri" d="M171,0C177,46 163,130 128,160C92,190 12,192 -41,181C-94,169 -165,137 -191,92C-216,46 -219,-53 -193,-93C-167,-133 -81,-144 -34,-148C14,-151 57,-138 91,-114C125,-89 164,-46 171,0Z"/></svg>
+      <svg class="blob b4" viewBox="-260 -260 520 520" aria-hidden="true"><path class="f-acc" d="M169,0C169,66 191,171 157,197C123,223 24,171 -35,154C-95,137 -184,134 -201,97C-218,60 -165,-23 -138,-67C-111,-111 -88,-145 -38,-167C11,-190 125,-228 160,-200C194,-172 170,-66 169,0Z"/></svg>
+      <div class="glass2 trail chat">
+        <div class="chathead"><span class="avatar"><svg width="22" height="22" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M7 11c3-2 5 2 8 0s4-1 6 0M6 16c3-2 5 2 8 0s5-1 8 0"/></svg></span><div><div class="strong">ClearWinter</div><div class="sub sm" id="chat-sub">Powered by Gemini</div></div></div>
+        <div class="msgs" id="msgs" role="log" aria-live="polite" aria-label="Conversation"></div>
+        <div class="chips" id="suggest">
+          <button type="button" class="chip c2">Can my 9-year-old play cricket after school?</button>
+          <button type="button" class="chip c2">Is my purifier big enough for a 12 m² room?</button>
+          <button type="button" class="chip c2">Why is the air so bad tonight?</button>
+        </div>
+        <form id="chat-form" class="askbar">
+          <label for="ask-input" class="sr">Ask ClearWinter</label>
+          <input id="ask-input" type="text" maxlength="1000" placeholder="Ask about air, routines or your home" autocomplete="off">
+          <button type="submit" class="iconbtn pri" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="impact" class="band line">
+  <div class="wrap">
+    <h2 class="h2" id="impact-h">See what your swaps add up to</h2>
+    <p class="sub">Enter your week. Bad air means AQI 201 or higher (Poor and worse).</p>
+    <div class="g2 start mt">
+      <form id="impact-form" class="card form" novalidate>
+        <div class="grid2">
+          <div class="field"><label for="i-trips">Car trips swapped this week</label><input id="i-trips" type="number" min="0" max="100" value="7" inputmode="numeric"></div>
+          <div class="field"><label for="i-km">Km per trip</label><input id="i-km" type="number" min="0" max="200" step="0.5" value="10" inputmode="decimal"></div>
+          <div class="field"><label for="i-veh">Vehicle you'd have used</label><select id="i-veh"><option value="petrolCar">Petrol car</option><option value="dieselCar">Diesel car</option><option value="twoWheeler">Two-wheeler</option></select></div>
+          <div class="field"><label for="i-share">Swapped to</label><select id="i-share"><option value="1">Metro, bus or walking</option><option value="2">Shared ride, 2 families</option><option value="3">Shared ride, 3 families</option></select></div>
+          <div class="field"><label for="i-before">Hours outdoors in bad air, last week</label><input id="i-before" type="number" min="0" max="168" step="0.5" value="11" inputmode="decimal"></div>
+          <div class="field"><label for="i-after">This week</label><input id="i-after" type="number" min="0" max="168" step="0.5" value="6.5" inputmode="decimal"></div>
+        </div>
+      </form>
+      <div>
+        <div class="kpis">
+          <div class="card kpi"><div class="sub sm">Less time in bad air</div><div class="kpinum" id="k-exp">0%</div><div id="k-exp-n" class="sm"></div></div>
+          <div class="card kpi"><div class="sub sm">CO₂ avoided</div><div class="kpinum" id="k-co2">0 kg</div><div id="k-co2-n" class="sm"></div></div>
+        </div>
+        <div class="card mt">
+          <h3 class="h3">Hours outdoors in bad air</h3>
+          <div class="cmp" id="cmp"></div>
+          <p class="sub sm" id="k-sum"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <svg class="waves short" viewBox="0 0 1440 160" preserveAspectRatio="none" aria-hidden="true">
+    <path class="f-ink o30" d="M0,66.4C40,67.4 160,71.1 240,72.6C320,74.1 400,73.6 480,75.4C560,77.1 640,83.5 720,83.0C800,82.5 880,72.6 960,72.5C1040,72.3 1120,88.1 1200,82.0C1280,75.8 1400,43.3 1440,35.5L1440,160L0,160Z"/>
+    <path class="f-ink" d="M0,103.2C40,107.4 160,126.5 240,128.1C320,129.6 400,113.1 480,112.7C560,112.4 640,130.5 720,125.8C800,121.2 880,88.6 960,84.9C1040,81.1 1120,102.2 1200,103.4C1280,104.5 1400,93.8 1440,91.8L1440,160L0,160Z"/>
+  </svg>
+  <div class="footin">
+    <div class="wrap footgrid">
+      <div><div class="footbrand">ClearWinter</div><p>A smog-season assistant for families. Built for PromptWars Virtual, Challenge 06: Urban Air Quality Assistant.</p></div>
+      <div class="flinks"><b>Product</b><a href="#today">Today's air</a><a href="#plan">My plan</a><a href="#indoor">Indoor air</a><a href="#impact">Impact</a></div>
+      <div class="flinks"><b>Project</b><a href="https://github.com/Jakmaroli">github.com/Jakmaroli</a><span>Made by Janaki Abhaya Kumar</span></div>
+      <p class="sm">Air data: World Air Quality Index project (CPCB stations), shown on India's National AQI scale. Advice is general guidance, not medical advice.</p>
+    </div>
+  </div>
+</footer>
+
+<div class="palbar-wrap">
+  <div class="glass palbar" role="group" aria-label="Palette and fonts">
+    <span class="strong sm">Palette</span>
+    <div class="chips" id="pals"></div>
+    <div class="chips grow" id="tokens" aria-live="polite"></div>
+    <div class="chips" id="fonts"></div>
+    <button type="button" id="copy-css" class="btn btn-dark sm">Copy CSS</button>
+    <button type="button" id="hide-bar" class="iconbtn" aria-label="Hide palette bar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+</div>
+</body>
+</html>
