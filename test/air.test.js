@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getAir, clearAirCache, isFresh } from '../src/air.js';
+import { getAir, clearAirCache, isFresh, AirError, distanceKm } from '../src/air.js';
 
 const feed = (name, pm25, iso = new Date().toISOString()) => ({ status: 'ok', data: { aqi: pm25, city: { name }, iaqi: { pm25: { v: pm25 } }, time: { iso }, dominentpol: 'pm25' } });
 
@@ -81,10 +81,64 @@ test('isFresh rejects old, malformed and failed feeds', () => {
   assert.equal(isFresh({ status: 'error', data: 'Unknown station' }, now), false);
 });
 
-test('no live station anywhere gives labelled demo data', async () => {
+test('a made-up place is a 404, never an invented reading', async () => {
   clearAirCache();
   const { fetchImpl } = fakeWaqi({ '/search/': { status: 'ok', data: [] } });
-  const r = await getAir({ city: 'Nowhere' }, { token: 't', fetchImpl });
+  await assert.rejects(getAir({ city: 'asdfgh' }, { token: 't', fetchImpl }), (e) => e instanceof AirError && e.status === 404 && /couldn't find/.test(e.message));
+});
+
+test('a real city with only dead stations is a 404 that says so', async () => {
+  clearAirCache();
+  const { fetchImpl } = fakeWaqi({
+    '/feed/Pune/': feed('Shivajinagar, Pune', 300, '2021-11-15T06:00:00+05:30'),
+    '/search/': { status: 'ok', data: [] },
+  });
+  await assert.rejects(getAir({ city: 'Pune' }, { token: 't', fetchImpl }), (e) => e.status === 404 && /reporting right now/.test(e.message));
+});
+
+test('the same unknown place is not looked up again straight away', async () => {
+  clearAirCache();
+  const { calls, fetchImpl } = fakeWaqi({ '/search/': { status: 'ok', data: [] } });
+  await assert.rejects(getAir({ city: 'qwerty' }, { token: 't', fetchImpl }));
+  const n = calls.length;
+  await assert.rejects(getAir({ city: 'qwerty' }, { token: 't', fetchImpl }), (e) => e.status === 404);
+  assert.equal(calls.length, n);
+});
+
+test('coordinates far from any station are a 404', async () => {
+  clearAirCache();
+  // Mid Indian Ocean: WAQI answers with a Kerala station about 2,000 km away.
+  const far = feed('Plammoodu, Thiruvananthapuram, India', 60);
+  far.data.city.geo = [8.51, 76.94];
+  const { fetchImpl } = fakeWaqi({ '/feed/geo:': far });
+  await assert.rejects(getAir({ lat: -10, lon: 75 }, { token: 't', fetchImpl }), (e) => e.status === 404 && /within 50 km/.test(e.message));
+});
+
+test('coordinates near a station return its reading', async () => {
+  clearAirCache();
+  const near = feed('Collectorate, Jodhpur, India', 80);
+  near.data.city.geo = [26.27, 73.02];
+  const { fetchImpl } = fakeWaqi({ '/feed/geo:': near });
+  const r = await getAir({ lat: 26.29, lon: 73.04 }, { token: 't', fetchImpl });
+  assert.equal(r.source, 'waqi');
+});
+
+test('when WAQI is down, a demo city gets labelled demo data and anywhere else a 503', async () => {
+  clearAirCache();
+  const down = async () => new Response('bad gateway', { status: 502 });
+  const r = await getAir({ city: 'Delhi' }, { token: 't', fetchImpl: down });
   assert.equal(r.source, 'demo');
   assert.match(r.note, /demo data/);
+  await assert.rejects(getAir({ city: 'Ooty' }, { token: 't', fetchImpl: down }), (e) => e.status === 503);
+});
+
+test('without a token only demo-list cities answer, everything else is a 404', async () => {
+  clearAirCache();
+  assert.equal((await getAir({ city: 'Mysore' }, { token: '' })).source, 'demo');
+  await assert.rejects(getAir({ city: 'asdfgh' }, { token: '' }), (e) => e.status === 404 && /No demo data/.test(e.message));
+  await assert.rejects(getAir({ lat: 12.3, lon: 76.6 }, { token: '' }), (e) => e.status === 404);
+});
+
+test('distanceKm is roughly right', () => {
+  assert.ok(Math.abs(distanceKm(28.61, 77.21, 19.08, 72.88) - 1150) < 20); // Delhi to Mumbai
 });

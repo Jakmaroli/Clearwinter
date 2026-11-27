@@ -1,7 +1,7 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { getAir } from './src/air.js';
+import { getAir, AirError } from './src/air.js';
 import { makePlan, answer } from './src/assistant.js';
 import { bestWindow, hourlyEstimate } from './src/aqi.js';
 import { parseLocation, parseFamily, parseAir, parseChat, ValidationError } from './src/validate.js';
@@ -55,8 +55,10 @@ export function createApp() {
 
   app.get('/api/air', rateLimit({ limit: 60, windowMs: 60_000 }), async (req, res, next) => {
     try {
+      const air = await getAir(parseLocation(req.query));
+      // Only real readings are cacheable; a 404 or 503 must not stick in the browser.
       res.set('Cache-Control', 'public, max-age=300');
-      res.json(await getAir(parseLocation(req.query)));
+      res.json(air);
     } catch (err) { next(err); }
   });
 
@@ -86,6 +88,11 @@ export function createApp() {
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
     if (err instanceof ValidationError) return res.status(400).json({ error: err.message });
+    if (err instanceof AirError) {
+      res.set('Cache-Control', 'no-store');
+      if (err.status === 503) res.set('Retry-After', '60');
+      return res.status(err.status).json({ error: err.message });
+    }
     if (err?.type === 'entity.parse.failed' || err?.type === 'entity.too.large') return res.status(400).json({ error: 'Invalid request body' });
     console.error('[server]', err);
     return res.status(500).json({ error: 'Something went wrong. Please try again.' });

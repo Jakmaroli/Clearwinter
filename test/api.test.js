@@ -39,6 +39,15 @@ test('air endpoint returns a demo reading without a token', async () => {
   assert.equal(body.tomorrow.hours.length, 17);
 });
 
+test('air endpoint returns 404 with a message for an unknown place, and it is not cached', async () => {
+  const res = await fetch(base + '/api/air?city=asdfgh');
+  const body = await res.json();
+  assert.equal(res.status, 404);
+  assert.match(body.error, /asdfgh/);
+  assert.equal(body.aqi, undefined);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+});
+
 test('air endpoint validates input', async () => {
   assert.equal((await fetch(base + '/api/air')).status, 400);
   assert.equal((await fetch(base + '/api/air?city=%3Cscript%3E')).status, 400);
