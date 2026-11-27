@@ -1,0 +1,10 @@
+# Files gcloud must never upload when deploying with --source
+.gcloudignore
+.git
+.gitignore
+node_modules
+.env
+.env.*
+!.env.example
+test
+*.log
