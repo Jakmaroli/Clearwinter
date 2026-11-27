@@ -140,6 +140,7 @@
   const status = $('#loc-status');
   async function loadAir(params) {
     status.textContent = 'Checking the nearest station…';
+    status.classList.remove('is-error');
     try {
       const res = await fetch('/api/air?' + new URLSearchParams(params));
       const data = await res.json();
@@ -149,7 +150,9 @@
       if (params.city) store.set('city', params.city);
       renderAir();
     } catch (err) {
-      status.textContent = err.message;
+      // Say plainly that the card below is still the previous place, not this search.
+      status.textContent = err.message + (state.live ? ` Still showing ${state.live.station}.` : '');
+      status.classList.add('is-error');
     }
   }
   $('#loc-form').addEventListener('submit', (e) => {
