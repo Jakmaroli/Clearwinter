@@ -5,6 +5,8 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { categoryOf, formatHour, pm25FromCpcb, NAAQS_PM25_24H } from './aqi.js';
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+// A lighter model that is tried once when the main one is overloaded (503), slow or errors.
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.5-flash-lite';
 // Thinking tokens count against maxOutputTokens. Keep thinking low and leave headroom,
 // otherwise the visible answer can come back empty and the app drops to its fallback.
 const THINKING = { thinkingLevel: ThinkingLevel.LOW };
@@ -13,6 +15,26 @@ function ai() {
   if (!process.env.GEMINI_API_KEY) return null;
   client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   return client;
+}
+
+/**
+ * Run one request on the main model, then on the fallback model if the first
+ * fails, times out, or returns output that `check` rejects. Returns the checked
+ * value and the model that produced it; throws only when every model fails.
+ */
+async function generate(gen, request, check, timeoutMs) {
+  const models = [...new Set([MODEL, FALLBACK_MODEL].filter(Boolean))];
+  let lastErr;
+  for (const model of models) {
+    try {
+      const res = await gen.models.generateContent({ ...request, model, config: { ...request.config, abortSignal: AbortSignal.timeout(timeoutMs) } });
+      return { value: check(res), model };
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[assistant] ${model} failed: ${String(err.message).slice(0, 160)}`);
+    }
+  }
+  throw lastErr;
 }
 
 const SYSTEM = `You are ClearWinter, an air quality assistant for families in Indian cities during winter smog season.
@@ -145,12 +167,11 @@ export async function makePlan(air, family) {
   const model = ai();
   if (!model) return { plan: fallbackPlan(air, family), source: 'rules' };
   try {
-    const res = await model.models.generateContent({
-      model: MODEL,
+    const { value, model: used } = await generate(model, {
       contents: `${contextBlock(air, family)}\n\nWrite today's plan for this family as JSON.`,
       config: { systemInstruction: SYSTEM, responseMimeType: 'application/json', responseJsonSchema: PLAN_SCHEMA, maxOutputTokens: 8192, thinkingConfig: THINKING },
-    });
-    return { plan: cleanPlan(parseJson(res.text)), source: 'gemini' };
+    }, (res) => cleanPlan(parseJson(res.text)), 25_000);
+    return { plan: value, source: 'gemini', model: used };
   } catch (err) {
     console.warn(`[assistant] plan fallback: ${err.message}`);
     return { plan: fallbackPlan(air, family), source: 'rules' };
@@ -186,10 +207,15 @@ export async function answer(messages, air, family) {
   }));
   const systemInstruction = `${SYSTEM}\n\n${contextBlock(air, family)}\n\nAnswer the family's questions in 2 to 4 sentences.`;
   try {
-    const res = await model.models.generateContent({ model: MODEL, contents: history, config: { systemInstruction, maxOutputTokens: 2048, thinkingConfig: THINKING } });
-    const text = (res.text ?? '').trim();
-    if (!text) throw new Error('empty answer');
-    return { text: text.slice(0, 1200), source: 'gemini' };
+    const { value, model: used } = await generate(model, {
+      contents: history,
+      config: { systemInstruction, maxOutputTokens: 2048, thinkingConfig: THINKING },
+    }, (res) => {
+      const text = (res.text ?? '').trim();
+      if (!text) throw new Error('empty answer');
+      return text.slice(0, 1200);
+    }, 15_000);
+    return { text: value, source: 'gemini', model: used };
   } catch (err) {
     console.warn(`[assistant] chat fallback: ${err.message}`);
     return { text: fallbackAnswer(question, air), source: 'rules' };
