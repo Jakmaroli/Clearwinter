@@ -95,8 +95,13 @@ export function createApp() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 8080;
-  createApp().listen(port, () => {
+  createApp().listen(port, (err) => {
+    // Express 5 passes listen errors (e.g. port in use) here instead of throwing.
+    if (err) {
+      console.error(`Could not start on port ${port}: ${err.code === 'EADDRINUSE' ? 'another server is already using it. Stop it first.' : err.message}`);
+      process.exit(1);
+    }
     console.log(`ClearWinter on http://localhost:${port}`);
-    console.log(`Gemini: ${process.env.GEMINI_API_KEY ? `on (${process.env.GEMINI_MODEL || 'gemini-3.8-flash'})` : 'off, using rule-based answers'}; live air: ${process.env.WAQI_TOKEN ? 'on' : 'off, using demo data'}`);
+    console.log(`Gemini: ${process.env.GEMINI_API_KEY ? `on (${process.env.GEMINI_MODEL || 'gemini-3.8-flash'}, fallback ${process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.5-flash-lite'})` : 'off, using rule-based answers'}; live air: ${process.env.WAQI_TOKEN ? 'on' : 'off, using demo data'}`);
   });
 }
